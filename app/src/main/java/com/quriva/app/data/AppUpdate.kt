@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.Immutable
+import com.quriva.app.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -34,7 +35,8 @@ sealed interface UpdateCheckResult {
 }
 
 object UpdateRepository {
-    private const val LATEST_API = "https://api.github.com/repos/LT-SYAII/quriva/releases/latest"
+    private const val LATEST_API = "https://api.github.com/repos/${BuildConfig.UPDATE_REPOSITORY}/releases/latest"
+    private const val LATEST_PAGE = "https://github.com/${BuildConfig.UPDATE_REPOSITORY}/releases/latest"
     private const val MEMORY_CACHE_MS = 60_000L
     private val checkMutex = Mutex()
     private var cachedAt = 0L
@@ -78,7 +80,7 @@ object UpdateRepository {
                     versionName = latestVersion,
                     name = json.optString("name").ifBlank { "Quriva $latestVersion" },
                     body = json.optString("body"),
-                    htmlUrl = json.optString("html_url").ifBlank { "https://github.com/LT-SYAII/quriva/releases/latest" },
+                    htmlUrl = json.optString("html_url").ifBlank { LATEST_PAGE },
                     apkDownloadUrl = apkUrl,
                     apkSize = apkSize,
                     publishedAt = json.optString("published_at")
@@ -105,9 +107,9 @@ object UpdateRepository {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(pkg, 0)
             }
-            pInfo.versionName ?: "2.1.0"
-        } catch (_: Throwable) {
-            "2.1.0"
+            pInfo.versionName ?: BuildConfig.VERSION_NAME
+        } catch (_: Exception) {
+            BuildConfig.VERSION_NAME
         }
     }
 

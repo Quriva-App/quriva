@@ -18,8 +18,9 @@ android {
         applicationId = "com.quriva.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 41
-        versionName = "2.8.0"
+        versionCode = 42
+        versionName = "5.0"
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"Quriva-App/quriva\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -45,7 +46,7 @@ android {
                 isShrinkResources = false
             }
             applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev.29"
+            buildConfigField("String", "UPDATE_REPOSITORY", "\"LT-SYAII/quriva\"")
             resValue("string", "app_name", "Quriva Dev")
         }
     }
@@ -61,6 +62,16 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// The separately installed preview keeps its published version and update channel.
+androidComponents {
+    onVariants(selector().withBuildType("devRelease")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(41)
+            output.versionName.set("2.8.0-dev.29")
         }
     }
 }

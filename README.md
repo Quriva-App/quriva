@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LT-SYAII/quriva/releases/latest"><b>Unduh Aplikasi (GitHub Releases)</b></a>
+  <a href="https://github.com/Quriva-App/quriva/releases/latest"><b>Unduh Aplikasi (GitHub Releases)</b></a>
 </p>
 
 ---
@@ -145,7 +145,7 @@ Sesuaikan Quriva dengan kenyamananmu: tema tampilan, ukuran huruf, pilihan tampi
 
 **Tentang Aplikasi**
 - **Nama:** Quriva
-- **Versi:** 2.5.0
+- **Versi:** 5.0
 - **Pembuat:** Bang syaii
 
 ## Sumber (Sources)
@@ -169,10 +169,11 @@ Foto latar pemutar (domain publik, US National Park Service): [Mesquite Flat San
 Untuk mendapatkan Quriva, unduh file aplikasi (APK) versi terbaru melalui halaman rilis resmi:
 
 <p align="center">
-  👉 <a href="https://github.com/LT-SYAII/quriva/releases"><b>Buka GitHub Releases Quriva</b></a>
+  👉 <a href="https://github.com/Quriva-App/quriva/releases"><b>Buka GitHub Releases Quriva</b></a>
 </p>
 
-- **Pembaruan dalam aplikasi:** jika kamu sudah memasang Quriva, aplikasi akan memberi tahu saat versi terbaru tersedia. APK dapat diunduh dan dibuka untuk dipasang langsung dari Quriva, tanpa perlu mencari-cari di GitHub.
+- **Dari Quriva versi lama:** unduh APK 5.0 dari tautan di atas dan pasang sebagai pembaruan tanpa mencopot aplikasi. Mulai versi 5.0, Quriva memeriksa pembaruan di repositori `Quriva-App/quriva`.
+- **Dari Quriva Dev:** versi produksi (`com.quriva.app`) bisa dipasang berdampingan dengan Quriva Dev (`com.quriva.app.dev`). Keduanya menyimpan data secara terpisah.
 
 > **Catatan:** Saat memasang aplikasi dari luar toko aplikasi, perangkat Android mungkin meminta izin untuk menginstal dari sumber tersebut. Quriva tidak meminta akses ke kontak, lokasi, atau kamera.
 
