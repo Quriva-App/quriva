@@ -22,6 +22,7 @@ import com.quriva.app.ui.island.FloatingIslandController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -41,7 +42,7 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences by lazy { AppPreferences(applicationContext) }
-    private var autoAdvanceInProgress = false
+    private var chapterChange: Job? = null
     private var floatingIsland: FloatingIslandController? = null
 
     override fun onCreate() {
@@ -63,8 +64,17 @@ class PlaybackService : MediaSessionService() {
                 setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_ENDED) {
-                            continueWithNextSurah(this@apply)
+                        if (playbackState == Player.STATE_ENDED && repeatMode == Player.REPEAT_MODE_OFF && playWhenReady) {
+                            currentMediaItem.adjacentUnqueuedSurah(forward = true)?.let {
+                                changeChapter(this@apply, it, automatic = true)
+                            }
+                        }
+                    }
+
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        if (mediaItem.isEditionRecording() && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)) {
+                            mediaItem?.mediaMetadata?.extras?.let(::saveLastChapter)
                         }
                     }
                 })
@@ -83,7 +93,9 @@ class PlaybackService : MediaSessionService() {
 
         // The floating island shares this player: it never creates a second
         // ExoPlayer, MediaSession, or notification.
-        floatingIsland = FloatingIslandController(this, serviceScope, player).also { it.start() }
+        floatingIsland = FloatingIslandController(this, serviceScope, player) { number ->
+            changeChapter(player, number, automatic = false)
+        }.also { it.start() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -91,14 +103,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
-        val shouldStop = player == null ||
-            (!autoAdvanceInProgress &&
-                (
-                !player.playWhenReady ||
-                    player.mediaItemCount == 0 ||
-                    player.playbackState == Player.STATE_ENDED
-                )
-            )
+        val shouldStop = player == null || (chapterChange?.isActive != true &&
+            (!player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED))
         if (shouldStop) stopSelf()
     }
 
@@ -114,63 +120,53 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private fun continueWithNextSurah(player: Player) {
-        if (player.repeatMode != Player.REPEAT_MODE_OFF || autoAdvanceInProgress) return
+    private fun changeChapter(player: Player, number: Int, automatic: Boolean) {
         val current = player.currentMediaItem ?: return
         val extras = current.mediaMetadata.extras ?: return
-        val surah = extras.getInt(SurahAudioPlayer.EXTRA_SURAH, 0)
         val reciter = extras.getInt(SurahAudioPlayer.EXTRA_RECITER, 0)
-        if (surah !in 1..113 || reciter <= 0) return
-
-        autoAdvanceInProgress = true
-        serviceScope.launch {
+        chapterChange?.cancel()
+        chapterChange = serviceScope.launch {
             try {
-                val items = nextChapterItems(surah, reciter, extras)
-                if (items.isEmpty() || player.currentMediaItem != current ||
-                    player.playbackState != Player.STATE_ENDED || player.repeatMode != Player.REPEAT_MODE_OFF
-                ) return@launch
-                val next = requireNotNull(items.first().mediaMetadata.extras)
+                val items = chapterItems(number, reciter, extras)
+                if (items.isEmpty() || player.currentMediaItem !== current) return@launch
+                if (automatic && (!player.playWhenReady || player.playbackState != Player.STATE_ENDED ||
+                        player.repeatMode != Player.REPEAT_MODE_OFF)) return@launch
                 player.setMediaItems(items, true)
                 player.prepare()
-                player.play()
-                preferences.saveLastAudio(
-                    next.getInt(SurahAudioPlayer.EXTRA_SURAH), 1, reciter, 0L,
-                    reciterName = next.getString(SurahAudioPlayer.EXTRA_RECITER_NAME).orEmpty(),
-                    source = next.getString(SurahAudioPlayer.EXTRA_SOURCE) ?: "quran.com",
-                    surahName = next.getString(SurahAudioPlayer.EXTRA_SURAH_NAME).orEmpty()
-                )
+                items.first().mediaMetadata.extras?.let(::saveLastChapter)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // Keep the completed surah visible; the user can retry manually.
-            } finally {
-                autoAdvanceInProgress = false
+            } catch (e: Exception) {
+                android.util.Log.w("PlaybackService", "Could not load surah $number for reciter $reciter", e)
             }
         }
     }
 
-    internal suspend fun nextChapterItems(surah: Int, reciter: Int, extras: Bundle): List<MediaItem> = withContext(Dispatchers.IO) {
-        val surahs = QuranRepository.getSurahs(this@PlaybackService)
+    private fun saveLastChapter(extras: Bundle) {
+        preferences.saveLastAudio(
+            surah = extras.getInt(SurahAudioPlayer.EXTRA_SURAH),
+            ayah = 1,
+            reciter = extras.getInt(SurahAudioPlayer.EXTRA_RECITER),
+            positionMs = 0L,
+            reciterName = extras.getString(SurahAudioPlayer.EXTRA_RECITER_NAME).orEmpty(),
+            source = extras.getString(SurahAudioPlayer.EXTRA_SOURCE) ?: "quran.com",
+            surahName = extras.getString(SurahAudioPlayer.EXTRA_SURAH_NAME).orEmpty()
+        )
+    }
+
+    private suspend fun chapterItems(number: Int, reciter: Int, extras: Bundle): List<MediaItem> = withContext(Dispatchers.IO) {
+        val meta = QuranRepository.getSurahs(this@PlaybackService).firstOrNull { it.number == number } ?: return@withContext emptyList()
         if (QariCollection.isCatalogReciterId(reciter)) {
             val collection = QariCatalogStore.findByPlaybackId(reciter)
                 ?: QariCatalogRepository.get(this@PlaybackService).bundled().findByPlaybackId(reciter)
                 ?: return@withContext emptyList()
             val editionId = extras.getString(SurahAudioPlayer.EXTRA_EDITION)
             val edition = collection.recitations.firstOrNull { it.id == editionId } ?: return@withContext emptyList()
-            val source = extras.getString(SurahAudioPlayer.EXTRA_SOURCE)
-            val timingId = if (source == "quran.com") collection.quranComReciterId(edition) else null
-            val number = if (timingId != null) surah + 1 else {
-                edition.availability.surahNumbers.filter { it > surah }.minOrNull() ?: return@withContext emptyList()
-            }
-            val meta = surahs.firstOrNull { it.number == number } ?: return@withContext emptyList()
-            val url = if (timingId != null) QuranApi.chapterAudioUrl(timingId, number) else {
-                edition.audioAsset(number)?.url ?: return@withContext emptyList()
-            }
-            val provider = if (timingId == null) edition.provenance.providerId else "quran.com"
-            return@withContext listOf(buildChapterItem(number, meta.latinName, reciter, collection.qari.name, url, provider, edition.id))
+            val timingId = collection.quranComReciterId(edition) ?: return@withContext emptyList()
+            val url = QuranApi.chapterAudioUrl(timingId, number)
+            return@withContext listOf(buildChapterItem(number, meta.latinName, reciter, collection.qari.name, url, "quran.com", edition.id))
         }
-        val next = surahs.firstOrNull { it.number == surah + 1 } ?: return@withContext emptyList()
-        nextQuranComItems(next, reciter)
+        nextQuranComItems(meta, reciter)
     }
 
     private suspend fun nextQuranComItems(next: SurahMeta, reciter: Int): List<MediaItem> {

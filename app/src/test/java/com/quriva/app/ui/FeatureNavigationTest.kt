@@ -6,7 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -30,18 +33,27 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.descendants
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.session.MediaSessionService
 import androidx.work.Configuration
+import com.quriva.app.R
 import com.quriva.app.data.AppPreferences
 import com.quriva.app.data.PlaybackService
+import com.quriva.app.data.QariCatalogRepository
+import com.quriva.app.data.QariCatalogStore
 import com.quriva.app.data.QuranNavigationRepository
 import com.quriva.app.data.QuranRepository
 import com.quriva.app.data.SurahAudioPlayer
+import com.quriva.app.data.adjacentUnqueuedSurah
+import com.quriva.app.data.buildChapterItem
+import com.quriva.app.ui.island.AppPresence
 import com.quriva.app.ui.screens.FridayCountdownHero
 import com.quriva.app.ui.theme.QurivaTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -49,14 +61,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.util.concurrent.PausedExecutorService
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.SQLiteMode
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.shadows.ShadowWindowManagerImpl
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -124,15 +140,21 @@ class FeatureNavigationTest {
     private fun SemanticsNode.labels() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
         config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
 
-    private fun expect(label: String, role: Role? = null): SemanticsNode {
-        // Repository IO (including the offline directory fallback) runs on a real dispatcher.
+    private fun <T : Any> awaitResult(message: () -> String, find: () -> T?): T {
+        // Repository IO and the Media3 playback thread run independently of the UI looper.
         val deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos()
         do {
-            nodes().firstOrNull { label in it.labels() && (role == null || it.config.getOrNull(SemanticsProperties.Role) == role) }?.let { return it }
+            find()?.let { return it }
             advance(2)
             Thread.sleep(10)
         } while (System.nanoTime() < deadline)
-        error("Missing '$label'. Visible labels: ${nodes().flatMap { it.labels() }.map { it.take(80) }}")
+        error(message())
+    }
+
+    private fun expect(label: String, role: Role? = null): SemanticsNode = awaitResult(
+        { "Missing '$label'. Visible labels: ${nodes().flatMap { it.labels() }.map { it.take(80) }}" }
+    ) {
+        nodes().firstOrNull { label in it.labels() && (role == null || it.config.getOrNull(SemanticsProperties.Role) == role) }
     }
 
     private fun click(label: String, role: Role? = null) {
@@ -157,6 +179,15 @@ class FeatureNavigationTest {
     private fun open(route: String) {
         requestedRoute.value = route
         advance(36)
+    }
+
+    // Keep the production media IDs, metadata and URLs, but drive ExoPlayer with deterministic local media.
+    private fun ExoPlayer.prepareSilentQueue(items: List<MediaItem>, durationMs: (Int) -> Long = { 30_000L }) {
+        trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+        setMediaSources(items.mapIndexed { index, item ->
+            SilenceMediaSource(durationMs(index) * 1000L).apply { updateMediaItem(item) }
+        })
+        prepare()
     }
 
     @Test fun mushafJumpTracksVisibleVersesAndBackReturnsToIndex() {
@@ -484,7 +515,8 @@ class FeatureNavigationTest {
             assertEquals("https://quranify.pro/en/reciters/jaber-al-qaytan-kw", shadowOf(activity.application).nextStartedActivity.dataString)
             click("Putar tilawah")
             expect("Tutup pemutar")
-            val item = requireNotNull(service.sessions.single().player.currentMediaItem)
+            val player = service.sessions.single().player
+            val item = requireNotNull(player.currentMediaItem)
             val base = "https://media.quranify.pro/audio/reciter_audios/21202/100005/"
             assertEquals(base + "17313.mp3", item.localConfiguration?.uri.toString())
             val extras = requireNotNull(item.mediaMetadata.extras)
@@ -492,13 +524,224 @@ class FeatureNavigationTest {
             assertEquals(2, extras.getInt(SurahAudioPlayer.EXTRA_SURAH))
             assertEquals("quranify", extras.getString(SurahAudioPlayer.EXTRA_SOURCE))
             assertEquals("quranify:21202:100005", extras.getString(SurahAudioPlayer.EXTRA_EDITION))
-            val next = runBlocking { service.nextChapterItems(2, reciter, extras) }.single()
+            assertEquals(18, player.mediaItemCount)
+            assertFalse(player.hasPreviousMediaItem())
+            val next = player.getMediaItemAt(player.nextMediaItemIndex)
             assertEquals(base + "17261.mp3", next.localConfiguration?.uri.toString())
             assertEquals(8, next.mediaMetadata.extras?.getInt(SurahAudioPlayer.EXTRA_SURAH))
             assertEquals("quranify:21202:100005", next.mediaMetadata.extras?.getString(SurahAudioPlayer.EXTRA_EDITION))
-            assertTrue(runBlocking { service.nextChapterItems(96, reciter, extras) }.isEmpty())
+            val last = player.getMediaItemAt(player.mediaItemCount - 1)
+            assertEquals(96, last.mediaMetadata.extras?.getInt(SurahAudioPlayer.EXTRA_SURAH))
+            assertEquals(reciter, last.mediaMetadata.extras?.getInt(SurahAudioPlayer.EXTRA_RECITER))
+            assertNull(last.adjacentUnqueuedSurah(forward = true))
         } finally {
             controller.destroy()
+        }
+    }
+
+    @Test @Config(application = IdleDownloadsApplication::class)
+    fun mahdiReaderAndIslandStayInHisEditionAcrossRecordingGaps() {
+        val settings = AppPreferences(RuntimeEnvironment.getApplication())
+        settings.updateUiLanguage("en")
+        settings.updateAccessibility(reduceMotion = true)
+        settings.updateFloatingIslandEnabled(true)
+        val foreground = AppPresence.isForeground
+        AppPresence.update(true)
+        ShadowSettings.setCanDrawOverlays(true)
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            start("qari/quranify%3A1001", playbackService = service.get())
+            expect("44 / 114")
+            val chapters = QuranRepository.getSurahs(activity)
+            val player = service.get().sessions.single().player as ExoPlayer
+            fun selectOtherReciter(surah: Int) {
+                player.setMediaItem(buildChapterItem(surah, chapters[surah - 1].latinName, 7, "Previous reciter", "file:///other.mp3"))
+                player.playWhenReady = true
+            }
+            selectOtherReciter(1)
+            scrollTo(4)
+            click("Open reading for ${chapters[0].latinName}")
+            expect("Mahdi ash-Shishani · Verse 1")
+            assertFalse(player.playWhenReady)
+            click("Play")
+            val base = "https://media.quranify.pro/audio/reciter_audios/1001/1001/"
+            fun checkRecording(surah: Int, id: String) {
+                val item = requireNotNull(player.currentMediaItem)
+                val extras = requireNotNull(item.mediaMetadata.extras)
+                assertEquals(base + id + ".mp3", item.localConfiguration?.uri.toString())
+                assertEquals(surah, extras.getInt(SurahAudioPlayer.EXTRA_SURAH))
+                assertEquals("Mahdi ash-Shishani", extras.getString(SurahAudioPlayer.EXTRA_RECITER_NAME))
+                assertEquals("quranify:1001:1001", extras.getString(SurahAudioPlayer.EXTRA_EDITION))
+            }
+            checkRecording(1, "11161")
+            assertEquals(44, player.mediaItemCount)
+            click("Repeat surah")
+            assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
+            click("Turn off surah repeat")
+            assertEquals(Player.REPEAT_MODE_OFF, player.repeatMode)
+            player.pause()
+            player.prepareSilentQueue(List(player.mediaItemCount, player::getMediaItemAt))
+            AppPresence.update(false)
+            val windows = Shadow.extract<ShadowWindowManagerImpl>(activity.windowManager)
+            val island = awaitResult({ "No floating island, player state ${player.playbackState}, error ${player.playerError}" }) {
+                windows.views.filterIsInstance<ViewGroup>().singleOrNull {
+                    (it.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                }
+            }
+            assertTrue(island.getChildAt(0).performClick()) // Expand the compact island.
+            advance()
+            fun control(label: String) = island.descendants.single { it.contentDescription == label }
+            assertFalse(control("Previous").isEnabled)
+            assertTrue(control("Next").isShown && control("Next").isEnabled)
+            assertTrue(control("Next").performClick())
+            expect(chapters[8].latinName)
+            checkRecording(9, "14352")
+            assertFalse(player.playWhenReady)
+            assertTrue(control("Previous").performClick())
+            expect(chapters[0].latinName)
+            checkRecording(1, "11161")
+            player.seekToDefaultPosition(player.mediaItemCount - 1)
+            advance()
+            assertFalse(control("Next").isEnabled)
+            checkRecording(114, "11201")
+            AppPresence.update(true)
+            player.seekToDefaultPosition(1)
+            expect(chapters[8].latinName)
+            click("Next")
+            checkRecording(23, "14355")
+            assertFalse(player.playWhenReady)
+            click("Close player")
+            selectOtherReciter(2)
+            scrollTo(5)
+            click("Open reading for ${chapters[1].latinName}")
+            expect("This surah is not available for this reciter yet.")
+            assertTrue(expect("Play").config.contains(SemanticsProperties.Disabled))
+            assertEquals(7, player.currentMediaItem?.mediaMetadata?.extras?.getInt(SurahAudioPlayer.EXTRA_RECITER))
+            assertFalse(player.playWhenReady)
+            click("Next")
+            checkRecording(9, "14352")
+        } finally {
+            service.destroy()
+            AppPresence.update(foreground)
+            ShadowSettings.setCanDrawOverlays(false)
+        }
+    }
+
+    @Test @Config(application = IdleDownloadsApplication::class)
+    fun finishedRecordingAdvancesPlayerAndReaderWithoutAPress() {
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        val catalog = QariCatalogStore.current() ?: QariCatalogRepository.get(service.get()).bundled()
+        try {
+            start("friday", playbackService = service.get())
+            // Open the reader directly, without a profile or a populated in-memory directory.
+            QariCatalogStore.publish(catalog.copy(featured = emptyList(), all = emptyList()))
+            val editionId = "quranify:21202:100005"
+            open("player?requestedSurah=2&requestedAyah=1&qariId=${Uri.encode("quranify:21202")}&editionId=${Uri.encode(editionId)}")
+            expect("Jaber Al Qaytan · Verse 1")
+            click("Play")
+            val player = service.get().sessions.single().player as ExoPlayer
+            val queue = List(player.mediaItemCount, player::getMediaItemAt)
+            assertEquals(18, queue.size)
+            val transitions = mutableListOf<Int>()
+            val repetitions = mutableListOf<Int>()
+            player.addListener(object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val number = mediaItem?.mediaMetadata?.extras?.getInt(SurahAudioPlayer.EXTRA_SURAH) ?: return
+                    when (reason) {
+                        Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> transitions += number
+                        Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> {
+                            repetitions += number
+                            player.repeatMode = Player.REPEAT_MODE_OFF
+                        }
+                    }
+                }
+            })
+            click("Repeat surah")
+            player.prepareSilentQueue(queue) { if (it == 0) 100L else 30_000L }
+            player.play()
+            val chapters = QuranRepository.getSurahs(activity)
+            expect(chapters[7].latinName)
+            assertEquals(listOf(2), repetitions)
+            player.seekTo(queue.lastIndex, 29_990L)
+            awaitResult({ "Edition queue did not end: state ${player.playbackState}" }) {
+                player.playbackState.takeIf { it == Player.STATE_ENDED }
+            }
+            expect(chapters[95].latinName)
+            assertEquals(listOf(8), transitions)
+            assertEquals(queue.lastIndex, player.currentMediaItemIndex)
+            assertEquals(editionId, player.currentMediaItem?.mediaMetadata?.extras?.getString(SurahAudioPlayer.EXTRA_EDITION))
+        } finally {
+            QariCatalogStore.publish(catalog)
+            service.destroy()
+        }
+    }
+
+    private fun readPastEnd(lastIndex: Int) {
+        scrollTo(lastIndex)
+        val list = nodes().single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }.boundsInRoot
+        val start = SystemClock.uptimeMillis()
+        fun touch(action: Int, fraction: Float) {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, list.center.x, list.top + list.height * fraction, 0)
+            activity.dispatchTouchEvent(event)
+            event.recycle()
+            advance(1)
+        }
+        touch(MotionEvent.ACTION_DOWN, 0.85f)
+        for (i in 1..7) touch(MotionEvent.ACTION_MOVE, 0.85f - i * 0.1f)
+        touch(MotionEvent.ACTION_UP, 0.15f)
+    }
+
+    @Test @Config(application = IdleDownloadsApplication::class)
+    fun finishedQuranComChapterLoadsTheNextDownloadedAyahPlaylistWithoutThePlayerScreen() {
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            start("friday", playbackService = service.get())
+            val player = service.get().sessions.single().player as ExoPlayer
+            val chapters = QuranRepository.getSurahs(activity)
+            val last = chapters.last()
+            val reciter = 7
+            val dir = SurahAudioPlayer.audioDir(activity)
+            val localAudio = activity.resources.openRawResource(R.raw.adhan).use { it.readBytes() }
+            for (ayah in 1..last.ayahCount) dir.resolve("${reciter}_114_$ayah.mp3").writeBytes(localAudio)
+            SurahAudioPlayer.downloadMarker(activity, 114, reciter).writeText(last.ayahCount.toString())
+
+            val chapter = buildChapterItem(113, chapters[112].latinName, reciter, "Mishary", "file:///chapter.mp3")
+            player.prepareSilentQueue(listOf(chapter)) { 100L }
+            player.play()
+            awaitResult({ "Service did not continue from 113: ${player.playbackState}, ${player.playerError}" }) {
+                player.currentMediaItem?.takeIf { it.mediaMetadata.extras?.getInt(SurahAudioPlayer.EXTRA_SURAH) == 114 }
+            }
+            assertTrue(player.playWhenReady)
+            player.pause()
+            assertEquals(last.ayahCount, player.mediaItemCount)
+            assertEquals("file", player.currentMediaItem?.localConfiguration?.uri?.scheme)
+            player.seekToNextMediaItem()
+            val extras = requireNotNull(player.currentMediaItem?.mediaMetadata?.extras)
+            assertEquals(2, extras.getInt(SurahAudioPlayer.EXTRA_AYAH))
+            assertEquals(reciter, extras.getInt(SurahAudioPlayer.EXTRA_RECITER))
+            assertFalse(player.playWhenReady)
+        } finally {
+            service.destroy()
+        }
+    }
+
+    @Test @Config(application = IdleDownloadsApplication::class)
+    fun scrollingPastTheFinalVerseContinuesReadingWithoutStartingAudio() {
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            start("reader/1?ayah=7", playbackService = service.get())
+            expect("VERSE 7")
+            readPastEnd(6)
+            val chapters = QuranRepository.getSurahs(activity)
+            expect(chapters[1].latinName)
+            expect("VERSE 1")
+            assertEquals(0, service.get().sessions.single().player.mediaItemCount)
+            open("reader/114?ayah=6")
+            expect("VERSE 6")
+            readPastEnd(5)
+            expect(chapters.last().latinName)
+        } finally {
+            service.destroy()
         }
     }
 

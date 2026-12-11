@@ -100,8 +100,7 @@ fun QariDetailScreen(
     qariId: String,
     audioPlayer: SurahAudioPlayer,
     onBack: () -> Unit,
-    onOpenPlayer: (surah: Int) -> Unit,
-    onOpenSurah: (surah: Int, ayah: Int) -> Unit,
+    onOpenPlayer: (surah: Int, ayah: Int, editionId: String?) -> Unit,
     portraitKey: String? = null
 ) {
     val context = LocalContext.current
@@ -143,7 +142,7 @@ fun QariDetailScreen(
         if (startingSurah != null) return
         val edition = recitation ?: return
         val qari = collection ?: return
-        val asset = edition.audioAsset(surah.number) ?: return
+        if (!edition.availability.contains(surah.number)) return
         startingSurah = surah.number
         scope.launch {
             try {
@@ -165,17 +164,13 @@ fun QariDetailScreen(
                 if (lifecycle.currentState != Lifecycle.State.RESUMED ||
                     (selectedEditionId ?: qari.preferredRecitation?.id) != edition.id
                 ) return@launch
-                audioPlayer.playChapterUrl(
-                    surahNumber = surah.number,
-                    surahName = surah.latinName,
-                    reciterId = qari.playbackReciterId,
-                    reciterName = qari.qari.name,
-                    url = chapter?.url ?: asset.url,
-                    source = if (chapter != null) "quran.com" else edition.provenance.providerId,
-                    editionId = edition.id,
-                    timings = chapter?.timings.orEmpty()
-                )
-                onOpenPlayer(surah.number)
+                if (chapter != null) {
+                    audioPlayer.playChapterUrl(surah.number, surah.latinName, qari.playbackReciterId,
+                        qari.qari.name, chapter.url, editionId = edition.id, timings = chapter.timings)
+                } else if (!audioPlayer.playEdition(qari, edition, state.surahs, surah.number)) {
+                    return@launch
+                }
+                onOpenPlayer(surah.number, 0, edition.id)
             } finally {
                 startingSurah = null
             }
@@ -327,7 +322,7 @@ fun QariDetailScreen(
                             onPlay = {
                                 if (isCurrent) {
                                     if (!audioPlayer.isPlaying) audioPlayer.toggle()
-                                    onOpenPlayer(surah.number)
+                                    onOpenPlayer(surah.number, 0, recitation?.id)
                                 } else {
                                     playSurah(surah)
                                 }
@@ -335,7 +330,7 @@ fun QariDetailScreen(
                             onToggle = {
                                 if (isCurrent) audioPlayer.toggle() else playSurah(surah)
                             },
-                            onOpenText = { onOpenSurah(surah.number, 1) }
+                            onOpenText = { onOpenPlayer(surah.number, 1, recitation?.id) }
                         )
                     }
                 }

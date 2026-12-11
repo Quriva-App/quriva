@@ -118,6 +118,28 @@ class FeatureDataTest {
         }
     }
 
+    @Test fun eachQuranifyQueueContainsOnlyThatEditionsPublishedRecordingsInQuranOrder() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val profiles = QariCatalogRepository.get(context).bundled().all.filter { it.qari.provenance.providerId == "quranify" }
+        val surahs = QuranRepository.getSurahs(context)
+        for (profile in profiles) {
+            for (edition in profile.recitations) {
+                assertNull(edition.id, profile.quranComReciterId(edition))
+                val queue = profile.recordingQueue(edition, surahs)
+                val recordings = requireNotNull(edition.recordingIds).toSortedMap()
+                assertEquals(edition.id, recordings.size, queue.size)
+                for ((item, recording) in queue.zip(recordings.entries)) {
+                    val extras = requireNotNull(item.mediaMetadata.extras)
+                    assertEquals(edition.id, extras.getString(SurahAudioPlayer.EXTRA_EDITION))
+                    assertEquals(profile.playbackReciterId, extras.getInt(SurahAudioPlayer.EXTRA_RECITER))
+                    assertEquals(recording.key, extras.getInt(SurahAudioPlayer.EXTRA_SURAH))
+                    assertEquals("quranify", extras.getString(SurahAudioPlayer.EXTRA_SOURCE))
+                    assertEquals("${edition.baseUrl.trimEnd('/')}/${recording.value}.mp3", item.localConfiguration?.uri.toString())
+                }
+            }
+        }
+    }
+
     @Test fun remindersCountLocalDatesAndUseTheCalendarEventLabels() {
         val late = Calendar.getInstance().apply { clear(); set(2026, Calendar.DECEMBER, 31, 23, 50) }
         val midnight = (late.clone() as Calendar).apply { add(Calendar.MINUTE, 10) }

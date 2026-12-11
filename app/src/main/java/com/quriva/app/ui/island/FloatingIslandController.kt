@@ -12,6 +12,8 @@ import com.quriva.app.data.AudioDownloadWorker
 import com.quriva.app.data.QuranRepository
 import com.quriva.app.data.Reciters
 import com.quriva.app.data.SurahAudioPlayer
+import com.quriva.app.data.adjacentUnqueuedSurah
+import com.quriva.app.data.seekToQueuedItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,7 +37,8 @@ import kotlinx.coroutines.withContext
 internal class FloatingIslandController(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val player: Player
+    private val player: Player,
+    private val changeChapter: (Int) -> Unit
 ) : FloatingIslandActions {
 
     private val window = FloatingIslandWindow(context, this)
@@ -193,11 +196,11 @@ internal class FloatingIslandController(
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
             ayahNumber = extras.getInt(SurahAudioPlayer.EXTRA_AYAH, 0),
-            ayahCount = player.mediaItemCount,
+            ayahCount = if (extras.getInt(SurahAudioPlayer.EXTRA_AYAH) > 0) player.mediaItemCount else 0,
             reciterId = reciterId,
             surahArabicName = surahArabicNames[surah].orEmpty(),
-            canPrevious = player.hasPreviousMediaItem(),
-            canNext = player.hasNextMediaItem()
+            canPrevious = canSkip(forward = false),
+            canNext = canSkip(forward = true)
         )
     }
 
@@ -242,13 +245,26 @@ internal class FloatingIslandController(
         publish()
     }
 
-    override fun onPrevious() {
-        if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+    private fun queuedNeighbor(forward: Boolean): Int? {
+        val index = if (forward) player.nextMediaItemIndex else player.previousMediaItemIndex
+        return index.takeIf { it != C.INDEX_UNSET && it != player.currentMediaItemIndex }
     }
 
-    override fun onNext() {
-        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+    private fun canSkip(forward: Boolean): Boolean =
+        queuedNeighbor(forward) != null || player.currentMediaItem.adjacentUnqueuedSurah(forward) != null
+
+    private fun skip(forward: Boolean) {
+        val index = queuedNeighbor(forward)
+        if (index != null) {
+            player.seekToQueuedItem(index)
+        } else {
+            player.currentMediaItem.adjacentUnqueuedSurah(forward)?.let(changeChapter)
+        }
     }
+
+    override fun onPrevious() = skip(forward = false)
+
+    override fun onNext() = skip(forward = true)
 
     override fun onSeekTo(fraction: Float) {
         val duration = player.duration

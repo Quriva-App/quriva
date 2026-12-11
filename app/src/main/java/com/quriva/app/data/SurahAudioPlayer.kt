@@ -21,6 +21,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.quriva.app.model.SurahMeta
 import java.io.File
 
 /**
@@ -74,7 +75,7 @@ class SurahAudioPlayer(context: Context) {
         private set
     var activeAyahNumber by mutableIntStateOf(0)
         private set
-    var playlistSize by mutableIntStateOf(0)
+    var hasAyahTracks by mutableStateOf(false)
         private set
     var ayahTimings by mutableStateOf<List<AyahTiming>>(emptyList())
         private set
@@ -172,27 +173,11 @@ class SurahAudioPlayer(context: Context) {
         source: String = "quran.com"
     ) {
         if (ayahs.isEmpty()) return
-        val action: (MediaController) -> Unit = { c ->
-            errorMessage = null
-            timedChapter = null
-            val items = ayahs.map { a ->
-                buildAyahItem(
-                    surahNumber,
-                    surahName,
-                    reciterId,
-                    reciterName,
-                    a,
-                    useVerifiedDownload,
-                    source
-                )
-            }
-            val startIndex = (ayahs.indexOfFirst { it.ayahNumber == startAyah }).coerceAtLeast(0)
-            c.setMediaItems(items, startIndex, startPositionMs.coerceAtLeast(0L))
-            applyPlayerModes(c)
-            c.prepare()
-            c.play()
+        val items = ayahs.map { ayah ->
+            buildAyahItem(surahNumber, surahName, reciterId, reciterName, ayah, useVerifiedDownload, source)
         }
-        runOrQueue(action)
+        val startIndex = ayahs.indexOfFirst { it.ayahNumber == startAyah }.coerceAtLeast(0)
+        startQueue(items, startIndex, startPositionMs)
     }
 
     /** Fallback: play a single chapter audio URL. */
@@ -207,21 +192,33 @@ class SurahAudioPlayer(context: Context) {
         editionId: String? = null,
         timings: List<AyahTiming> = emptyList()
     ) {
-        val action: (MediaController) -> Unit = { c ->
-            errorMessage = null
-            val item = buildChapterItem(surahNumber, surahName, reciterId, reciterName, url, source, editionId)
-            timedChapter = if (timings.isEmpty()) null else item.mediaId to timings
-            c.setMediaItem(item)
-            if (startPositionMs > 0L) c.seekTo(startPositionMs)
-            applyPlayerModes(c)
-            c.prepare()
-            c.play()
-        }
-        runOrQueue(action)
+        val item = buildChapterItem(surahNumber, surahName, reciterId, reciterName, url, source, editionId)
+        startQueue(listOf(item), 0, startPositionMs, timings)
+    }
+
+    /** Queue the published recordings in Quran order. Media3 can advance without the UI or a catalog fetch. */
+    fun playEdition(collection: QariCollection, edition: Recitation, surahs: List<SurahMeta>, number: Int): Boolean {
+        val items = collection.recordingQueue(edition, surahs)
+        val index = items.indexOfFirst { it.mediaMetadata.extras?.getInt(EXTRA_SURAH) == number }
+        if (index < 0) return false
+        startQueue(items, index, 0L)
+        return true
+    }
+
+    /** Move within the playing edition without replacing its queue or resuming a paused player. */
+    fun seekToRecording(number: Int): Boolean {
+        val c = controller ?: return false
+        if (!c.currentMediaItem.isEditionRecording()) return false
+        val index = (0 until c.mediaItemCount).firstOrNull {
+            c.getMediaItemAt(it).mediaMetadata.extras?.getInt(EXTRA_SURAH) == number
+        } ?: return false
+        c.seekToQueuedItem(index)
+        return true
     }
 
     /** Clears the queue and returns the floating player to its idle state. */
     fun stop() {
+        pendingAction = null
         val c = controller ?: return
         c.stop()
         c.clearMediaItems()
@@ -233,7 +230,7 @@ class SurahAudioPlayer(context: Context) {
         activeSurahNumber = 0
         activeEditionId = null
         activeAyahNumber = 0
-        playlistSize = 0
+        hasAyahTracks = false
         timedChapter = null
         ayahTimings = emptyList()
     }
@@ -241,10 +238,16 @@ class SurahAudioPlayer(context: Context) {
     fun toggle() {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return
-        if (c.isPlaying) c.pause() else {
-            if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(0)
-            c.play()
+        if (c.isPlaying) {
+            c.pause()
+            return
         }
+        errorMessage = null
+        when (c.playbackState) {
+            Player.STATE_IDLE -> c.prepare()
+            Player.STATE_ENDED -> c.seekToDefaultPosition(if (c.currentMediaItem.isEditionRecording()) c.currentMediaItemIndex else 0)
+        }
+        c.play()
     }
 
     fun seekToAyah(ayahNumber: Int) {
@@ -324,21 +327,27 @@ class SurahAudioPlayer(context: Context) {
         MediaController.releaseFuture(controllerFuture)
     }
 
-    private fun runOrQueue(action: (MediaController) -> Unit) {
+    private fun startQueue(items: List<MediaItem>, index: Int, positionMs: Long, timings: List<AyahTiming> = emptyList()) {
+        val start: (MediaController) -> Unit = { c ->
+            // Replacing the queue can synchronously notify listeners about the old native repeat mode.
+            val repeat = repeatMode
+            errorMessage = null
+            timedChapter = if (timings.isEmpty()) null else items[index].mediaId to timings
+            c.setMediaItems(items, index, positionMs.coerceAtLeast(0L))
+            applyRepeat(c, repeat)
+            c.setPlaybackSpeed(playbackSpeed)
+            c.prepare()
+            c.play()
+        }
         val c = controller
-        if (c != null) action(c) else pendingAction = action
-    }
-
-    private fun applyPlayerModes(c: MediaController) {
-        applyRepeat(c, repeatMode)
-        c.setPlaybackSpeed(playbackSpeed)
+        if (c == null) pendingAction = start else start(c)
     }
 
     private fun applyRepeat(c: MediaController, mode: RepeatMode) {
-        when (mode) {
-            RepeatMode.OFF -> c.repeatMode = Player.REPEAT_MODE_OFF
-            RepeatMode.SURAH -> c.repeatMode = Player.REPEAT_MODE_ALL
-            RepeatMode.AYAH -> c.repeatMode = Player.REPEAT_MODE_ONE
+        c.repeatMode = when (mode) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.SURAH -> if (c.currentMediaItem.isEditionRecording()) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+            RepeatMode.AYAH -> Player.REPEAT_MODE_ONE
         }
     }
 
@@ -346,17 +355,17 @@ class SurahAudioPlayer(context: Context) {
         val c = controller ?: return
         isPlaying = c.isPlaying
         isBuffering = c.playbackState == Player.STATE_BUFFERING
+        if (c.playerError == null) errorMessage = null
         durationMs = c.duration.coerceAtLeast(0L)
         positionMs = c.currentPosition.coerceAtLeast(0L)
-        playlistSize = c.mediaItemCount
+        val item = c.currentMediaItem
         repeatMode = when (c.repeatMode) {
-            Player.REPEAT_MODE_ONE -> RepeatMode.AYAH
+            Player.REPEAT_MODE_ONE -> if (item.isEditionRecording()) RepeatMode.SURAH else RepeatMode.AYAH
             Player.REPEAT_MODE_ALL -> RepeatMode.SURAH
             else -> RepeatMode.OFF
         }
         playbackSpeed = c.playbackParameters.speed
 
-        val item = c.currentMediaItem
         ayahTimings = timedChapter?.takeIf { it.first == item?.mediaId }?.second.orEmpty()
         currentTitle = item?.mediaMetadata?.title?.toString()
         val extras = item?.mediaMetadata?.extras
@@ -367,6 +376,7 @@ class SurahAudioPlayer(context: Context) {
         activeSource = extras?.getString(EXTRA_SOURCE) ?: "quran.com"
         activeEditionId = extras?.getString(EXTRA_EDITION)
         activeAyahNumber = extras?.getInt(EXTRA_AYAH, 0) ?: 0
+        hasAyahTracks = activeAyahNumber > 0
         updateTimedAyah()
     }
 
@@ -376,7 +386,7 @@ class SurahAudioPlayer(context: Context) {
      * playlists already expose the ayah through their media item extras.
      */
     private fun updateTimedAyah() {
-        if (ayahTimings.isEmpty() || playlistSize > 1) return
+        if (ayahTimings.isEmpty()) return
         val pos = positionMs
         val match = ayahTimings.firstOrNull { pos >= it.startMs && pos < it.endMs }
             ?: ayahTimings.lastOrNull { pos >= it.startMs }
@@ -471,6 +481,31 @@ class SurahAudioPlayer(context: Context) {
     }
 }
 
+internal fun QariCollection.recordingQueue(edition: Recitation, surahs: List<SurahMeta>): List<MediaItem> =
+    surahs.mapNotNull { surah ->
+        val asset = edition.audioAsset(surah.number) ?: return@mapNotNull null
+        buildChapterItem(surah.number, surah.latinName, playbackReciterId, qari.name, asset.url, asset.provider, edition.id)
+    }
+
+internal fun Player.seekToQueuedItem(index: Int) {
+    seekToDefaultPosition(index)
+    if (playerError != null) prepare()
+}
+
+internal fun MediaItem?.isEditionRecording(): Boolean {
+    val extras = this?.mediaMetadata?.extras ?: return false
+    return extras.getString(SurahAudioPlayer.EXTRA_EDITION) != null && extras.getString(SurahAudioPlayer.EXTRA_SOURCE) != "quran.com"
+}
+
+/** Direct editions already queue every recording. Quran.com loads one chapter (or its ayahs) at a time. */
+internal fun MediaItem?.adjacentUnqueuedSurah(forward: Boolean): Int? {
+    val extras = this?.mediaMetadata?.extras ?: return null
+    if (isEditionRecording() || extras.getInt(SurahAudioPlayer.EXTRA_RECITER) <= 0) return null
+    val number = extras.getInt(SurahAudioPlayer.EXTRA_SURAH)
+    if (number !in 1..114) return null
+    return (if (forward) number + 1 else number - 1).takeIf { it in 1..114 }
+}
+
 internal fun buildChapterItem(
     surahNumber: Int,
     surahName: String,
@@ -491,7 +526,7 @@ internal fun buildChapterItem(
     }
     return MediaItem.Builder()
         .setUri(url)
-        .setMediaId("$surahNumber:$reciterId:0")
+        .setMediaId(if (editionId == null) "$surahNumber:$reciterId:0" else "$editionId/$surahNumber")
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle("$surahName · $reciterName")

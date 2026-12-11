@@ -68,7 +68,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -76,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,13 +90,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.quriva.app.R
 import com.quriva.app.data.AppPreferences
-import com.quriva.app.data.ChapterAudio
 import com.quriva.app.data.PlayerScenery
+import com.quriva.app.data.QariCatalogRepository
 import com.quriva.app.data.QariCatalogStore
 import com.quriva.app.data.QariCollection
 import com.quriva.app.data.QuranApi
 import com.quriva.app.data.QuranRepository
-import com.quriva.app.data.Recitation
 import com.quriva.app.data.Reciters
 import com.quriva.app.data.RepeatMode
 import com.quriva.app.data.SurahAudioPlayer
@@ -124,6 +129,7 @@ import com.quriva.app.ui.theme.DisplayFontFamily
 import com.quriva.app.ui.theme.fade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
@@ -144,7 +150,9 @@ fun SurahPlayerScreen(
     prefs: AppPreferences,
     audioPlayer: SurahAudioPlayer,
     onBack: () -> Unit,
-    onOpenQari: (String) -> Unit
+    onOpenQari: (String) -> Unit,
+    requestedQariId: String? = null,
+    requestedEditionId: String? = null
 ) {
     val appText = remember(prefs.uiLanguage) {
         AppText(resolveEnglishUi(prefs.uiLanguage))
@@ -157,14 +165,20 @@ fun SurahPlayerScreen(
     }
     CompositionLocalProvider(LocalAppText provides appText) {
         MaterialTheme(colorScheme = playerColors) {
-            SurahPlayerContent(
-                requestedSurah = requestedSurah,
-                requestedAyah = requestedAyah,
-                prefs = prefs,
-                audioPlayer = audioPlayer,
-                onBack = onBack,
-                onOpenQari = onOpenQari
-            )
+            // A single-top reader link can reuse the back-stack entry with new arguments.
+            // Restore the reader's saved page only for the link that created it.
+            key(requestedSurah, requestedAyah, requestedQariId, requestedEditionId) {
+                SurahPlayerContent(
+                    requestedSurah = requestedSurah,
+                    requestedAyah = requestedAyah,
+                    requestedQariId = requestedQariId,
+                    requestedEditionId = requestedEditionId,
+                    prefs = prefs,
+                    audioPlayer = audioPlayer,
+                    onBack = onBack,
+                    onOpenQari = onOpenQari
+                )
+            }
         }
     }
 }
@@ -173,6 +187,8 @@ fun SurahPlayerScreen(
 private fun SurahPlayerContent(
     requestedSurah: Int,
     requestedAyah: Int,
+    requestedQariId: String?,
+    requestedEditionId: String?,
     prefs: AppPreferences,
     audioPlayer: SurahAudioPlayer,
     onBack: () -> Unit,
@@ -185,9 +201,41 @@ private fun SurahPlayerContent(
     val scope = rememberCoroutineScope()
     val catalog by QariCatalogStore.state.collectAsStateWithLifecycle()
 
+    val reciterId = audioPlayer.activeReciterId
+    val catalogSelected = requestedQariId != null || QariCollection.isCatalogReciterId(reciterId)
+    val playbackLookupId = reciterId.takeIf { requestedQariId == null }
+    val cached = if (requestedQariId != null) catalog?.findById(requestedQariId) else catalog?.findByPlaybackId(reciterId)
+    var loaded by remember(requestedQariId, playbackLookupId) { mutableStateOf<QariCollection?>(null) }
+    var lookupFinished by remember(requestedQariId, playbackLookupId) { mutableStateOf(false) }
+    LaunchedEffect(requestedQariId, playbackLookupId, cached) {
+        if (catalogSelected && cached == null) {
+            val repository = QariCatalogRepository.get(context)
+            loaded = withContext(Dispatchers.IO) {
+                if (requestedQariId != null) {
+                    repository.loadDetail(requestedQariId) ?: repository.bundled().findById(requestedQariId)
+                } else {
+                    repository.bundled().findByPlaybackId(reciterId)
+                }
+            }
+            lookupFinished = true
+        }
+    }
+    val collection = cached ?: loaded
+    val loadingCollection = catalogSelected && collection == null && !lookupFinished
+    val profile = if (catalogSelected) collection else catalog?.findByLegacyReciterId(reciterId)
+    val matchesSelection = requestedQariId == null || (reciterId == collection?.playbackReciterId &&
+        (requestedEditionId == null || requestedEditionId == audioPlayer.activeEditionId))
+
     val requested = requestedSurah.takeIf { it in 1..114 }
-    val activeSurah = audioPlayer.activeSurahNumber.takeIf { it in 1..114 }
+    val activeSurah = audioPlayer.activeSurahNumber.takeIf { matchesSelection && it in 1..114 }
     var viewSurah by rememberSaveable(requested) { mutableIntStateOf(requested ?: activeSurah ?: 0) }
+    var selectedAyah by rememberSaveable(requested, requestedAyah) { mutableIntStateOf(0) }
+    fun showSurah(number: Int, ayah: Int = 0) {
+        if (viewSurah != number) {
+            viewSurah = number
+            selectedAyah = ayah
+        }
+    }
     val displayNumber = viewSurah.takeIf { it in 1..114 } ?: activeSurah ?: 0
     val listState = key(displayNumber) { rememberLazyListState() }
     val surahs = remember { QuranRepository.getSurahs(context) }
@@ -200,11 +248,16 @@ private fun SurahPlayerContent(
     LaunchedEffect(requested, activeSurah) {
         if (activeSurah == null) return@LaunchedEffect
         if (viewSurah == lastActiveSurah || viewSurah == 0) {
-            viewSurah = activeSurah
-        } else if (lastActiveSurah == null && viewSurah != activeSurah && audioPlayer.isPlaying) {
+            showSurah(activeSurah)
+        } else if (lastActiveSurah == null && viewSurah != activeSurah) {
             audioPlayer.pause()
         }
         lastActiveSurah = activeSurah
+    }
+    LaunchedEffect(requestedQariId, requestedAyah, matchesSelection, loadingCollection, reciterId) {
+        if (requestedQariId != null && requestedAyah > 0 && reciterId > 0 && !loadingCollection && !matchesSelection) {
+            audioPlayer.pause()
+        }
     }
 
     var detail by remember(displayNumber) { mutableStateOf<SurahDetail?>(null) }
@@ -253,29 +306,15 @@ private fun SurahPlayerContent(
         }
     }
 
-    val collection = catalog?.findByPlaybackId(audioPlayer.activeReciterId)
-        ?: catalog?.findByLegacyReciterId(audioPlayer.activeReciterId)
-    // Pick the edition that can actually play this surah. Mapped Hafs qaris
-    // fall back to the Quran.com chapter file, which carries timings.
-    val catalogRecitation = remember(collection, displayNumber, audioPlayer.activeEditionId) {
-        val current = collection ?: return@remember null
-        current.recitations.firstOrNull {
-            it.id == audioPlayer.activeEditionId &&
-                (current.quranComReciterId(it) != null || it.audioAsset(displayNumber) != null)
-        } ?: current.recitations.firstOrNull {
-            it.availability.contains(displayNumber) &&
-                (current.quranComReciterId(it) != null || it.audioAsset(displayNumber) != null)
-        } ?: current.preferredRecitation?.takeIf { current.quranComReciterId(it) != null }
-    }
-    val playbackCollection = if (catalogRecitation != null) collection else null
-    val fallbackReciter = Reciters.byId(prefs.reciterId)
-    val qariName = if (playbackCollection != null) {
-        playbackCollection.qari.name
+    val editionId = requestedEditionId ?: audioPlayer.activeEditionId.takeIf { matchesSelection }
+    val catalogRecitation = if (editionId == null) {
+        collection?.preferredRecitation
     } else {
-        audioPlayer.activeReciterName?.takeIf { activeSurah == displayNumber }
-            ?: fallbackReciter.name
+        collection?.recitations?.firstOrNull { it.id == editionId }
     }
-    val qariCollection = playbackCollection
+    val fallbackReciter = Reciters.all.firstOrNull { it.id == reciterId } ?: Reciters.byId(prefs.reciterId)
+    val qariName = collection?.qari?.name ?: audioPlayer.activeReciterName?.takeIf { matchesSelection && reciterId > 0 }
+        ?: if (catalogSelected) text.s("Qari yang dipilih", "Selected reciter") else fallbackReciter.name
 
     val isPlayingThisSurah = activeSurah == displayNumber
     val playedAyah = if (isPlayingThisSurah && audioPlayer.activeAyahNumber > 0) {
@@ -283,8 +322,7 @@ private fun SurahPlayerContent(
     } else {
         0
     }
-    // Tapping a verse should show it immediately, even before the seek lands.
-    var selectedAyah by remember(displayNumber) { mutableIntStateOf(0) }
+    // A verse selected for reading stays visible until playback supplies a timed verse.
     LaunchedEffect(playedAyah) {
         if (playedAyah > 0) selectedAyah = 0
     }
@@ -296,22 +334,13 @@ private fun SurahPlayerContent(
     }
     val canPlayAnySurah = catalogRecitation != null &&
         collection?.quranComReciterId(catalogRecitation) != null
-    val availableNumbers = remember(catalogRecitation, canPlayAnySurah) {
-        if (canPlayAnySurah) (1..114).toList()
+    val availableNumbers = remember(catalogRecitation, canPlayAnySurah, catalogSelected) {
+        if (canPlayAnySurah || !catalogSelected) (1..114).toList()
         else catalogRecitation?.availability?.surahNumbers?.sorted().orEmpty()
     }
-    val currentIndex = availableNumbers.indexOf(displayNumber)
-    val previousNumber = when {
-        currentIndex > 0 -> availableNumbers[currentIndex - 1]
-        availableNumbers.isEmpty() && displayNumber > 1 -> displayNumber - 1
-        else -> null
-    }
-    val nextNumber = when {
-        currentIndex >= 0 && currentIndex < availableNumbers.lastIndex ->
-            availableNumbers[currentIndex + 1]
-        availableNumbers.isEmpty() && displayNumber in 1..113 -> displayNumber + 1
-        else -> null
-    }
+    val previousNumber = availableNumbers.lastOrNull { it < displayNumber }
+    val nextNumber = availableNumbers.firstOrNull { it > displayNumber }
+    val canPlay = displayNumber in availableNumbers
     val repeatOn = audioPlayer.repeatMode == RepeatMode.SURAH
     val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     val speedIndex = speeds.indexOfFirst { abs(it - audioPlayer.playbackSpeed) < 0.01f }
@@ -322,7 +351,8 @@ private fun SurahPlayerContent(
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var noteAyah by rememberSaveable(displayNumber) { mutableStateOf<Int?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
-    var section by rememberSaveable(displayNumber) {
+    var playJob by remember { mutableStateOf<Job?>(null) }
+    var section by rememberSaveable(requested, requestedAyah) {
         mutableIntStateOf(
             if (requestedAyah > 0 ||
                 (activeSurah == displayNumber && audioPlayer.isPlaying)
@@ -333,7 +363,7 @@ private fun SurahPlayerContent(
             }
         )
     }
-    var sectionPicked by rememberSaveable(displayNumber) { mutableStateOf(false) }
+    var sectionPicked by rememberSaveable(requested, requestedAyah) { mutableStateOf(false) }
     var lyricsPositioned by remember(displayNumber) { mutableStateOf(false) }
 
     LaunchedEffect(requested, requestedAyah, displayNumber) {
@@ -394,138 +424,42 @@ private fun SurahPlayerContent(
         }
     }
 
-    fun startChapter(
-        number: Int,
-        startAyah: Int,
-        url: String,
-        reciterId: Int,
-        reciterName: String,
-        source: String,
-        editionId: String?,
-        timings: List<com.quriva.app.data.AyahTiming>
-    ) {
-        val meta = surahs.firstOrNull { it.number == number } ?: return
-        val startMs = timings.firstOrNull { it.ayahNumber == startAyah }?.startMs ?: 0L
-        audioPlayer.playChapterUrl(
-            surahNumber = number,
-            surahName = meta.latinName,
-            reciterId = reciterId,
-            reciterName = reciterName,
-            url = url,
-            startPositionMs = startMs,
-            source = source,
-            editionId = editionId,
-            timings = timings
-        )
-    }
-
+    val unavailable = text.s("Audio surah ini belum tersedia untuk qari ini.", "This surah is not available for this reciter yet.")
     fun play(number: Int, startAyah: Int) {
-        if (number !in 1..114) return
+        if (number !in availableNumbers) return
         val meta = surahs.firstOrNull { it.number == number } ?: return
-        viewSurah = number
+        showSurah(number)
         playbackError = null
-        scope.launch {
+        playJob?.cancel()
+        playJob = scope.launch {
             try {
-                val chapter: ChapterAudio?
-                val assetUrl: String?
-                val source: String
-                val editionId: String?
-                val reciterId: Int
-                val reciterName: String
-                if (playbackCollection != null && catalogRecitation != null) {
-                    val asset = catalogRecitation.audioAsset(number)
-                    val quranComId = playbackCollection.quranComReciterId(catalogRecitation)
-                    chapter = if (quranComId != null) {
-                        try {
-                            QuranApi.chapterAudio(quranComId, number)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (t: Throwable) {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                    assetUrl = asset?.url
-                    source = if (chapter != null) {
-                        "quran.com"
-                    } else {
-                        catalogRecitation.provenance.providerId
-                    }
-                    editionId = catalogRecitation.id
-                    reciterId = playbackCollection.playbackReciterId
-                    reciterName = playbackCollection.qari.name
-                } else {
-                    chapter = null
-                    assetUrl = null
-                    source = "quran.com"
-                    editionId = null
-                    reciterId = prefs.reciterId
-                    reciterName = fallbackReciter.name
+                val quranComId = when {
+                    collection != null && catalogRecitation != null -> collection.quranComReciterId(catalogRecitation)
+                    catalogSelected -> return@launch
+                    else -> fallbackReciter.id
                 }
-
-                if (chapter != null) {
-                    startChapter(
-                        number = number,
-                        startAyah = startAyah,
-                        url = chapter.url,
-                        reciterId = reciterId,
-                        reciterName = reciterName,
-                        source = source,
-                        editionId = editionId,
-                        timings = chapter.timings
-                    )
-                } else if (assetUrl != null) {
-                    startChapter(
-                        number = number,
-                        startAyah = 1,
-                        url = assetUrl,
-                        reciterId = reciterId,
-                        reciterName = reciterName,
-                        source = source,
-                        editionId = editionId,
-                        timings = emptyList()
-                    )
-                } else if (playbackCollection != null && catalogRecitation != null) {
-                    // Never swap to another voice while the header still names
-                    // this qari; say the surah is unavailable instead.
-                    playbackError = text.s(
-                        "Audio surah ini belum tersedia untuk qari ini.",
-                        "This surah is not available for this reciter yet."
-                    )
-                } else {
-                    // No catalog edition for this surah: play the default
-                    // Quran.com reciter and let the player show that name, so
-                    // the audio is never credited to the wrong qari.
-                    val quranComChapter = try {
-                        QuranApi.chapterAudio(prefs.reciterId, number)
+                val chapter = quranComId?.let {
+                    try {
+                        QuranApi.chapterAudio(it, number)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (t: Throwable) {
+                    } catch (_: Exception) {
                         null
                     }
-                    if (quranComChapter != null) {
-                        startChapter(
-                            number = number,
-                            startAyah = startAyah,
-                            url = quranComChapter.url,
-                            reciterId = prefs.reciterId,
-                            reciterName = fallbackReciter.name,
-                            source = "quran.com",
-                            editionId = null,
-                            timings = quranComChapter.timings
-                        )
-                    } else {
-                        val ayahs = QuranApi.ayahAudioList(prefs.reciterId, number)
-                        audioPlayer.playSurah(
-                            surahNumber = number,
-                            surahName = meta.latinName,
-                            reciterId = prefs.reciterId,
-                            reciterName = fallbackReciter.name,
-                            ayahs = ayahs,
-                            startAyah = startAyah,
-                            source = "quran.com"
-                        )
+                }
+                if (chapter != null) {
+                    audioPlayer.playChapterUrl(number, meta.latinName, collection?.playbackReciterId ?: fallbackReciter.id,
+                        collection?.qari?.name ?: fallbackReciter.name, chapter.url,
+                        startPositionMs = chapter.timings.firstOrNull { it.ayahNumber == startAyah }?.startMs ?: 0L,
+                        editionId = catalogRecitation?.id, timings = chapter.timings)
+                } else if (collection != null && catalogRecitation != null) {
+                    if (!audioPlayer.playEdition(collection, catalogRecitation, surahs, number)) {
+                        playbackError = unavailable
+                    }
+                } else {
+                    val ayahs = QuranApi.ayahAudioList(fallbackReciter.id, number)
+                    if (ayahs.isEmpty()) playbackError = unavailable else {
+                        audioPlayer.playSurah(number, meta.latinName, fallbackReciter.id, fallbackReciter.name, ayahs, startAyah)
                     }
                 }
                 scrubFraction = null
@@ -542,6 +476,46 @@ private fun SurahPlayerContent(
             audioPlayer.toggle()
         } else {
             play(displayNumber, activeAyah.coerceAtLeast(1))
+        }
+    }
+
+    fun skipTo(number: Int) {
+        if (isPlayingThisSurah && audioPlayer.seekToRecording(number)) {
+            playJob?.cancel()
+            playbackError = null
+        } else {
+            play(number, 1)
+        }
+    }
+
+    // A further upward drag after the last verse continues silent reading. Layout, bookmark
+    // restoration, lyric-follow scrolling and flings must never turn the page themselves.
+    val turnDistance = with(LocalDensity.current) { 48.dp.toPx() }
+    val readingScroll = remember(displayNumber, listState, turnDistance) {
+        object : NestedScrollConnection {
+            private var beyondEnd = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || consumed.y != 0f ||
+                    listState.canScrollForward || displayNumber !in 1..113 ||
+                    (audioPlayer.activeSurahNumber == displayNumber && (audioPlayer.isPlaying || audioPlayer.isBuffering))) {
+                    beyondEnd = 0f
+                    return Offset.Zero
+                }
+                beyondEnd -= available.y
+                if (beyondEnd >= turnDistance) {
+                    playJob?.cancel()
+                    playbackError = null
+                    showSurah(displayNumber + 1, ayah = 1)
+                    beyondEnd = 0f
+                }
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                beyondEnd = 0f
+                return Velocity.Zero
+            }
         }
     }
 
@@ -592,15 +566,15 @@ private fun SurahPlayerContent(
     val ayahs = detail?.ayahs.orEmpty()
     val translationName = Translations.byId(prefs.translationId).name
     val hasTimings = isPlayingThisSurah &&
-        (audioPlayer.ayahTimings.isNotEmpty() || audioPlayer.playlistSize > 1)
+        (audioPlayer.ayahTimings.isNotEmpty() || audioPlayer.hasAyahTracks)
 
     val qariMeta = buildString {
         val riwayah = catalogRecitation?.riwayah?.name
         if (!riwayah.isNullOrBlank()) append(riwayah)
-        val country = countryLabel(qariCollection?.qari?.countryCode, text.english)
+        val country = countryLabel(profile?.qari?.countryCode, text.english)
         if (!country.isNullOrBlank()) {
             if (isNotEmpty()) append(" · ")
-            append(countryFlag(qariCollection?.qari?.countryCode) ?: "")
+            append(countryFlag(profile?.qari?.countryCode) ?: "")
             append(country)
         }
         if (isNotEmpty()) append(" · ")
@@ -615,17 +589,18 @@ private fun SurahPlayerContent(
     val audioProvider = when {
         isPlayingThisSurah && audioPlayer.activeSource == "quran.com" -> "Quran.com"
         catalogRecitation != null -> catalogRecitation.provenance.providerName
+        catalogSelected -> collection?.qari?.provenance?.providerName.orEmpty()
         else -> "Quran.com"
     }
-    val photoCredit = if (qariCollection != null &&
-        isUsableQariPhoto(qariCollection.qari.portraitUrl)
+    val photoCredit = if (profile != null &&
+        isUsableQariPhoto(profile.qari.portraitUrl)
     ) {
-        val provider = qariCollection.qari.provenance.providerName
+        val provider = profile.qari.provenance.providerName
         text.s(" Foto: $provider.", " Photo: $provider.")
     } else {
         ""
     }
-    val credit = text.s("Audio: ", "Audio: ") + audioProvider + "." + photoCredit
+    val credit = if (audioProvider.isBlank()) "" else "Audio: $audioProvider.$photoCredit"
 
     Box(Modifier.fillMaxSize()) {
         PlayerSceneryBackdrop(prefs.playerScenery, reading = section == 1, modifier = Modifier.matchParentSize())
@@ -663,15 +638,23 @@ private fun SurahPlayerContent(
                     previousNumber = previousNumber,
                     nextNumber = nextNumber,
                     speed = audioPlayer.playbackSpeed,
-                    playbackError = playbackError,
+                    canPlay = canPlay || isPlayingThisSurah,
+                    playbackError = when {
+                        loadingCollection -> null
+                        catalogSelected && collection == null -> text.s("Detail qari belum dapat dimuat.", "The reciter details could not be loaded.")
+                        !canPlay && !isPlayingThisSurah -> unavailable
+                        playbackError != null -> playbackError
+                        isPlayingThisSurah -> audioPlayer.errorMessage
+                        else -> null
+                    },
                     onScrub = { scrubFraction = it },
                     onScrubFinished = {
                         scrubFraction?.let(audioPlayer::seekToFraction)
                         scrubFraction = null
                     },
                     onTogglePlayback = ::togglePlayback,
-                    onPrevious = { previousNumber?.let { play(it, 1) } },
-                    onNext = { nextNumber?.let { play(it, 1) } },
+                    onPrevious = { previousNumber?.let(::skipTo) },
+                    onNext = { nextNumber?.let(::skipTo) },
                     onToggleRepeat = { audioPlayer.setRepeat(if (repeatOn) RepeatMode.OFF else RepeatMode.SURAH) },
                     onCycleSpeed = { audioPlayer.setSpeed(speeds[(speedIndex + 1) % speeds.size]) }
                 )
@@ -683,7 +666,7 @@ private fun SurahPlayerContent(
                         surahName = surahMeta?.latinName.orEmpty(),
                         surahArabic = surahMeta?.nameArabic.orEmpty(),
                         qariName = qariName,
-                        qariCollection = qariCollection,
+                        qariCollection = profile,
                         qariMeta = qariMeta,
                         credit = credit,
                         onOpenQari = onOpenQari,
@@ -740,9 +723,13 @@ private fun SurahPlayerContent(
 
                         val lyricHint = when {
                             translationError != null -> localizeErrorMessage(translationError, text.english)
+                            !canPlay && !isPlayingThisSurah -> null
                             isPlayingThisSurah && !hasTimings -> text.s(
                                 "Highlight belum tersedia untuk qari ini.",
                                 "Highlight is not available for this reciter yet."
+                            )
+                            !isPlayingThisSurah && catalogRecitation != null && !canPlayAnySurah -> text.s(
+                                "Audio dimulai dari awal surah.", "Playback starts at the beginning of the surah."
                             )
                             !isPlayingThisSurah -> text.s(
                                 "Ketuk ayat untuk memutar dari ayat itu.",
@@ -803,7 +790,7 @@ private fun SurahPlayerContent(
                                 val bottomPadding = maxHeight * 0.45f
                                 LazyColumn(
                                     state = listState,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().nestedScroll(readingScroll),
                                     contentPadding = PaddingValues(bottom = bottomPadding)
                                 ) {
                                     items(items = ayahs, key = { it.numberInSurah }) { ayah ->
@@ -859,7 +846,7 @@ private fun SurahPlayerContent(
                                                         }
                                                     if (timing != null) {
                                                         audioPlayer.seekToMs(timing.startMs)
-                                                    } else if (audioPlayer.playlistSize > 1) {
+                                                    } else if (audioPlayer.hasAyahTracks) {
                                                         audioPlayer.seekToAyah(ayah.numberInSurah)
                                                     }
                                                 } else {
@@ -1220,6 +1207,7 @@ private fun PlayerBottomBar(
     repeatOn: Boolean,
     previousNumber: Int?,
     nextNumber: Int?,
+    canPlay: Boolean,
     speed: Float,
     playbackError: String?,
     onScrub: (Float) -> Unit,
@@ -1337,6 +1325,7 @@ private fun PlayerBottomBar(
             val playPress = remember { MutableInteractionSource() }
             Surface(
                 onClick = onTogglePlayback,
+                enabled = canPlay,
                 interactionSource = playPress,
                 shape = CircleShape,
                 color = colors.onSurface,

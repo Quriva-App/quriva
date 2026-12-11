@@ -348,18 +348,16 @@ fun QurivaApp(
                                 },
                                 audioPlayer = audioPlayer,
                                 onBack = { navController.popBackStack() },
-                                onOpenPlayer = { surah ->
+                                onOpenPlayer = { surah, ayah, edition ->
                                     navController.navigate(
-                                        "player?requestedSurah=" + surah + "&requestedAyah=0"
+                                        "player?requestedSurah=$surah&requestedAyah=$ayah&qariId=${Uri.encode(qariId)}" +
+                                            (edition?.let { "&editionId=${Uri.encode(it)}" } ?: "")
                                     )
-                                },
-                                onOpenSurah = { number, ayah ->
-                                    navController.navigate("reader/" + number + "?ayah=" + ayah)
                                 }
                             )
                         }
                         page(
-                            route = "player?requestedSurah={requestedSurah}&requestedAyah={requestedAyah}",
+                            route = "player?requestedSurah={requestedSurah}&requestedAyah={requestedAyah}&qariId={qariId}&editionId={editionId}",
                             arguments = listOf(
                                 navArgument("requestedSurah") {
                                     type = NavType.IntType
@@ -368,12 +366,16 @@ fun QurivaApp(
                                 navArgument("requestedAyah") {
                                     type = NavType.IntType
                                     defaultValue = 0
-                                }
+                                },
+                                navArgument("qariId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                                navArgument("editionId") { type = NavType.StringType; nullable = true; defaultValue = null }
                             )
                         ) { entry ->
                             SurahPlayerScreen(
                                 requestedSurah = entry.arguments?.getInt("requestedSurah") ?: 0,
                                 requestedAyah = entry.arguments?.getInt("requestedAyah") ?: 0,
+                                requestedQariId = entry.arguments?.getString("qariId"),
+                                requestedEditionId = entry.arguments?.getString("editionId"),
                                 prefs = prefs,
                                 audioPlayer = audioPlayer,
                                 onBack = { navController.popBackStack() },
