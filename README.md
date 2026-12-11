@@ -1,185 +1,114 @@
-<p align="center">
-  <img src="https://files.catbox.moe/4jcyx6.jpg" alt="Ikon Quriva"/>
-</p>
+![Quriva: teman tilawah harian](docs/readme-cover.png)
 
-<h1 align="center">Quriva</h1>
+**[Unduh APK Android][rilis]** · **[Donasi melalui Ko-fi][kofi]** · [Laporkan masalah][issues]
 
-<p align="center">
-  <b>Teman tilawah harian untuk membaca, mendengarkan, dan menjaga kebiasaan bersama Al-Qur'an.</b><br/>
-  <i>Sederhana, tenang, dan nyaman digunakan setiap hari.</i>
-</p>
+# Quriva untuk Android
 
-<p align="center">
-  <a href="https://github.com/Quriva-App/quriva/releases/latest"><b>Unduh Aplikasi (GitHub Releases)</b></a>
-</p>
+Baca Al-Qur'an dengan terjemahan Kemenag RI, dengarkan qari pilihanmu, lalu kembali ke ayat terakhir lewat Beranda. Quriva adalah aplikasi Android gratis dan bersumber terbuka. Teks 114 surah sudah ada di dalam aplikasi; kamu bisa mulai membaca tanpa mengunduh apa pun lagi.
 
----
+[Pemasangan](#pasang-quriva) · [Panduan tilawah](#panduan-tilawah) · [Akses offline](#akses-offline) · [Ibadah harian](#ibadah-harian) · [Sumber](#sumber-sources) · [Pengembangan](#untuk-pengembang)
 
-## 🌙 Tentang Quriva
+## Pasang Quriva
 
-**Quriva** adalah aplikasi Al-Qur'an untuk membantu umat Muslim membaca dan mendengarkan Al-Qur'an dengan lebih mudah, serta membangun kebiasaan tilawah yang istiqamah. Tampilannya dibuat bersih, nyaman di mata, dan terasa lebih hidup dengan sentuhan animasi halus, agar pengalaman membaca dan tilawah tetap tenang.
+1. Di perangkat dengan **Android 7.0 atau lebih baru**, buka [halaman rilis resmi][rilis]. Pilih rilis stabil, lalu unduh berkas **`.apk`** dari bagian **Assets**.
+2. Buka APK dari daftar unduhan. Jika Android meminta izin, izinkan pemasangan dari aplikasi yang kamu pakai untuk membuka berkas itu.
+3. Buka **Quriva**. Ketuk kartu bacaan di Beranda untuk mulai dari Al-Fatihah atau melanjutkan dari ayat yang terakhir kamu baca.
 
-> *"Bacalah Al-Qur'an, karena ia akan datang memberi syafaat bagi para pembacanya."*
+| Jika sudah memakai… | Cara memperbarui |
+| :--- | :--- |
+| Quriva stabil sebelum 5.0 (`com.quriva.app`) | Pasang APK 5.0 atau yang lebih baru dari halaman rilis di atas tanpa mencopot aplikasi. Mulai 5.0, Quriva memeriksa pembaruan di `Quriva-App/quriva`. |
+| Quriva Dev (`com.quriva.app.dev`) | Kamu bisa memasang versi stabil berdampingan dengan Dev. Keduanya menyimpan pengaturan dan progres secara terpisah. |
 
----
+Jadwal salat memakai kota yang kamu pilih dan tidak memerlukan izin lokasi. Izin **Gambar di atas aplikasi lain** hanya diperlukan jika kamu mengaktifkan kontrol pemutar melayang (Dynamic Island).
 
-## 📖 Baca Al-Qur'an
+## Panduan tilawah
 
-| Isi & Kemudahan | Keterangan |
-|---|---|
-| **114 Surah Lengkap** | Nama Arab, nama Latin, arti, jumlah ayat, dan keterangan tempat turun (Makkiyah/Madaniyah). |
-| **Teks Utsmani & Terjemahan** | Teks Arab Utsmani disertai terjemahan Bahasa Indonesia agar maknanya lebih mudah dipahami. |
-| **Bisa Dibaca Offline** | Teks Al-Qur'an dan terjemahan inti dapat dibaca tanpa koneksi internet. |
-| **Nyaman di Mata** | Pengaturan ukuran teks Arab & terjemahan, mode fokus (sembunyikan terjemahan), serta pilihan tema terang/gelap mengikuti perangkat. |
-| **Lanjutkan Bacaan** | Posisi bacaan terakhir tersimpan otomatis sehingga mudah melanjutkan kapan saja. |
-| **Ayat Hari Ini** | Sajian ayat pilihan setiap hari untuk pengingat dan renungan. |
-| **Navigasi Juz & Halaman** | Jelajahi Al-Qur'an melalui 30 Juz dan tampilan halaman mushaf. |
-| **Beranda Rapi** | Fitur dikelompokkan lewat menu dropdown, kartu interaktif, dan ritme tilawah 7 hari agar beranda tidak penuh tombol. |
+### Menemukan dan menyimpan ayat
 
----
+Di **Cari**, masukkan rujukan seperti `2:255`, potongan teks Arab, atau kata dari terjemahan Indonesia. Untuk membaca berurutan, buka **Baca** dan pilih dari 114 surah, 30 juz, atau 604 halaman mushaf. Saat membaca tanpa audio, gulir melewati akhir Al-Fatihah (1:7) untuk masuk ke Al-Baqarah (2:1) tanpa menyalakan pemutar.
 
-## 🎧 Dengarkan Murottal
+Tandai ayat dengan **bookmark** agar mudah kembali, atau tulis catatan pribadi. Untuk belajar tajwid, ketuk warna pada bacaan dan lihat penjelasan hukumnya. Kamu juga bisa menyesuaikan ukuran huruf, menyembunyikan terjemahan dengan mode fokus, atau membagikan ayat sebagai kartu monokrom.
 
-- **Putar per Ayat** — dengarkan murottal ayat demi ayat, lengkap dengan sorotan ayat yang sedang diputar.
-- **Ikuti Bacaan** — tampilan dapat mengikuti ayat yang dibaca, memudahkan untuk menyimak dan mengulang.
-- **Pilihan Qari** — tersedia beragam qari untuk menemani tilawah.
-- **Kontrol Lengkap** — putar/jeda, lompat ayat, atur kecepatan, mode ulang, dan pengatur waktu tidur.
-- **Latar pemutar** — pilih foto bukit pasir, danau, atau hutan di Pengaturan pemutar. Foto tersedia offline dan diburamkan agar ayat tetap terbaca. Pilih **Bawaan** untuk kembali ke latar asli.
-- **Tetap Berjalan di Latar Belakang** — murottal tetap diputar saat layar mati atau berpindah aplikasi, dengan kontrol pemutaran yang praktis.
-- **Lanjut Otomatis ke Surah Berikutnya** — setelah satu surah selesai, bacaan berlanjut ke surah berikutnya hingga akhir.
-- **Simpan untuk Didengar Offline** — unduh murottal per surah agar bisa didengarkan tanpa internet.
-- **Lanjutkan Audio** — posisi murottal terakhir diingat.
+### Memilih qari dan rekaman
 
----
+Di **Beranda → Lihat semua**, cari nama qari atau ketik `Quranify`. Buka profilnya, pilih **Putar tilawah**, atau ketuk **Tentang qari** untuk melihat biografi dan tautan yang tersedia. Jika seorang qari muncul di Quranify dan Way2Quran, pilih profil dengan nama penyedia yang ingin kamu dengarkan.
 
-## 📚 Pahami & Dalami
+**Mengapa tombol Berikutnya kadang melewati beberapa surah?** Pemutar mengikuti daftar rekaman milik edisi pilihanmu. Misalnya, edisi [Jaber Al Qaytan][jaber] memiliki 18 rekaman: setelah Al-Baqarah (2), rekaman berikutnya adalah Al-Anfal (8). Kalau audio sedang dijeda, tombol **Sebelumnya** dan **Berikutnya** di pemutar maupun Dynamic Island mempertahankan jeda itu.
 
-- **Tajwid Berwarna** — membantu mengenali hukum bacaan pada teks Arab.
-- **Kata per Kata & Transliterasi** — dukungan arti per kata dan bacaan Latin untuk membantu belajar.
-- **Tafsir & Terjemahan Tambahan** — pilihan tafsir dan terjemahan lain untuk memperdalam pemahaman ayat.
-- **Catatan Pribadi** — tulis catatan atau refleksi pada ayat tertentu.
-- **Bookmark Ayat** — tandai ayat favorit agar mudah ditemukan kembali.
+Gunakan **Ulangi surah** untuk mendengar rekaman yang sama, atau biarkan pemutar lanjut sampai akhir edisi. Untuk murottal per ayat, kamu bisa mengikuti sorotan ayat, mengatur kecepatan, dan memasang pengatur waktu tidur. Di **Pengaturan pemutar → Latar pemutar**, tersedia foto bukit pasir, danau, dan hutan.
 
-> *Sebagian fitur pendalaman dan murottal memerlukan koneksi internet saat digunakan.*
+### Mengulang hafalan
 
----
+Di **Hafalan & Murajaah**, pilih rentang ayat, sembunyikan teks atau terjemahannya, lalu coba baca dari ingatan. Buka jawabannya untuk membandingkan bacaanmu. Tandai hafalan yang perlu diulang dan lihat daftar **Murajaah hari ini** pada sesi berikutnya.
 
-## 🌿 Koleksi Islami
+## Akses offline
 
-- **Doa Harian & Doa Pilihan** — teks Arab, Latin, arti Indonesia, faedah, dan sumber.
-- **Dzikir Pagi, Petang, dan Setelah Salat** — dilengkapi target pengulangan dan penghitung bacaan.
-- **Asmaul Husna** — 99 nama Allah beserta tulisan Arab dan arti Indonesia.
-- **Arbain Nawawi** — 42 hadis dengan teks Arab dan terjemahan Inggris yang diberi label jelas.
-- Seluruh koleksi tersedia offline, dapat dicari, dan dapat ditandai sebagai favorit.
+| Kebutuhan | Apa yang tersedia |
+| :--- | :--- |
+| Membaca dan mencari | Teks Arab Utsmani, terjemahan Indonesia Kemenag RI, pencarian ayat, dan navigasi mushaf sudah ada di APK. Tafsir, arti kata per kata, dan terjemahan tambahan memerlukan internet saat diambil. |
+| Mendengarkan tanpa jaringan | Sebelum bepergian, buka **Audio offline**. Pilih qari yang tersedia di sana, unduh per surah atau per juz, lalu periksa filter **Tersimpan**. Kamu juga bisa membatasi unduhan ke Wi-Fi. |
+| Menjelajah katalog Quranify | Profil dan daftar surah tersedia offline. Untuk memuat foto dan memutar rekaman asli dari `media.quranify.pro`, sambungkan perangkat ke internet. |
+| Menyimpan progres | Di **Pengaturan → Aplikasi**, gunakan **Backup lengkap** untuk menyalin pengaturan dan progres. Audio unduhan dan cache tidak ikut dalam cadangan. |
 
----
+## Ibadah harian
 
-## 🧠 Hafalan & Murajaah
+<details>
+<summary><b>Jadwal salat, kiblat, dan Jumat</b></summary>
 
-- Pilih rentang ayat, sembunyikan teks/terjemahan, ungkap jawaban, dan putar rentang berulang.
-- Status **Baru, Sedang Dihafal, Perlu Murajaah,** dan **Lancar**.
-- Jadwal murajaah otomatis serta daftar yang jatuh tempo hari ini.
+Pilih salah satu dari 29 kota Indonesia untuk menghitung jadwal salat secara offline. Pilih metode Kemenag RI, Muslim World League, ISNA, atau Umm al-Qura, lalu atur pengingat dan suara adzan. Widget beranda menampilkan hitung mundur ke waktu salat berikutnya. Untuk arah kiblat, gunakan kompas atau baca sudutnya dari utara.
 
----
+Di halaman **Jumat**, buka Surah Al-Kahf dan tandai amalan hari itu. Kalender Islam mencantumkan Ayyamul Bidh dan perkiraan tanggal hari besar; kamu bisa menyesuaikan tanggal Hijriah hingga dua hari.
 
-## 🕌 Jadwal Salat, Kiblat & Ibadah Harian
+</details>
 
-- **Jadwal salat offline** — Subuh, Terbit, Dzuhur, Ashar, Maghrib, dan Isya dihitung dari koordinat 29 kota Indonesia tanpa internet.
-- **Pilihan metode** — Kemenag RI, Muslim World League, ISNA, dan Umm al-Qura, plus opsi Ashar mazhab Hanafi.
-- **Pengingat salat** — notifikasi tepat waktu atau 5–20 menit sebelumnya, dengan pilihan salat yang ingin diingatkan.
-- **Arah kiblat** — kompas berbasis sensor dengan sudut dari utara dan fallback angka derajat.
-- **Pelacak ibadah harian** — checklist lima salat, dzikir pagi/petang, tilawah, dan hafalan yang tersimpan otomatis.
-- **Rencana khatam** — target 30–365 hari, proyeksi ayat/halaman per hari, dan status sesuai jalur.
-- **Widget beranda** — jam langsung dengan detik, hitung mundur salat berikutnya secara real-time, tanggal Hijriah, lanjutan tilawah, dan progres ibadah sekilas.
+<details>
+<summary><b>Doa, dzikir, Asmaul Husna, dan Arbain Nawawi</b></summary>
 
----
+Cari doa harian, hitung pengulangan dzikir pagi atau petang, dan tandai bacaan favorit. Koleksi offline juga memuat 99 Asmaul Husna dan 42 hadis Arbain Nawawi. Terjemahan hadis dalam koleksi Arbain menggunakan bahasa Inggris.
 
-## 🗓️ Kalender Islam & Jumat
+</details>
 
-- Countdown peristiwa Islam, Idulfitri, Iduladha, Ramadan, Arafah, Asyura, Isra Mikraj, dan lainnya.
-- Ayyamul Bidh, koreksi kalender Hijriah ±2 hari, serta label tanggal perkiraan.
-- Pengingat Jumat pagi dan pengingat Kamis malam yang dapat diaktifkan.
-- Halaman Jumat dengan akses cepat ke Surah Al-Kahf dan daftar amalan.
+<details>
+<summary><b>Rencana khatam, riwayat tilawah, dan aksesibilitas</b></summary>
 
----
+Pilih target khatam 30–365 hari untuk melihat jatah ayat dan halaman per hari. Kalender aktivitas mencatat bacaan serta murottal; pelacak ibadah menyediakan daftar salat, dzikir, tilawah, dan hafalan.
 
-## ♿ Aksesibilitas & Navigasi
+Antarmuka tersedia dalam bahasa Indonesia dan Inggris. Di Pengaturan, kamu bisa memperbesar kontrol, menaikkan kontras, mengurangi animasi, atau mempertahankan layar menyala selama membaca.
 
-- Kontras tinggi, kontrol besar, kurangi animasi, layar tetap menyala, dan jarak baris Arab.
-- Navigasi offline melalui Hizb, Rub el Hizb, Manzil, Ruku, Sajdah, Juz, dan 604 halaman.
-- Tajwid interaktif: ketuk warna tajwid untuk membaca penjelasan dan gunakan kuis singkat.
-- Pusat audio offline dengan antrean, pilihan Wi-Fi, unduh per surah/juz, progres, dan pengelolaan penyimpanan.
-
----
-
-## 🔎 Cari & Jelajahi
-
-- **Cari Surah** — temukan surah berdasarkan nama, arti, nomor, atau teks Arab, dengan penyaring Makkiyah/Madaniyah.
-- **Cari Ayat** — telusuri ayat dengan cepat, termasuk pencarian berdasarkan terjemahan atau rujukan ayat.
-- **Jelajah Terstruktur** — akses cepat ke daftar surah, juz, halaman, bookmark, dan catatan dalam satu tempat.
-
----
-
-## 🔥 Daily Streak & Kebiasaan Tilawah
-
-Bangun kebiasaan baik bersama Quriva:
-
-- **Streak Harian** — lihat berapa hari berturut-turut kamu berinteraksi dengan Al-Qur'an.
-- **Aktivitas Baca & Dengar Realtime** — ayat yang terlihat saat membaca dan ayat yang diputar langsung memperbarui statistik hari ini.
-- **Kalender Aktivitas** — tampilan aktivitas dengan pilihan **Harian, Mingguan, dan Bulanan** untuk melihat kapan rajin dan kapan mulai jarang.
-- **Pengingat Harian** — atur sendiri waktu notifikasi, periksa status izin/channel, dan kirim notifikasi uji langsung dari pengaturan.
-- **Pengingat Jika Terlewat** — bila sehari terlewat, Quriva akan mengingatkan keesokan harinya, misalnya: *"Kamu belum membaca Al-Qur'an selama 1 hari"*.
-
----
-
-## 🤲 Berbagi Kebaikan
-
-- **Bagikan Ayat** — kirim teks ayat dan terjemahannya kepada keluarga atau teman.
-- **Kartu Ayat** — bagikan ayat dalam empat template monokrom: Klasik, Malam, Arab, dan Minimal.
-
----
-
-## ⚙️ Pengaturan & Tentang Aplikasi
-
-Sesuaikan Quriva dengan kenyamananmu: tema tampilan, ukuran huruf, pilihan tampilan bacaan dan murottal, hingga pengingat harian.
-
-**Tentang Aplikasi**
-- **Nama:** Quriva
-- **Versi:** 5.0
-- **Pembuat:** Bang syaii
+</details>
 
 ## Sumber (Sources)
 
-Terima kasih kepada [Quranify](https://quranify.pro/en/reciters) atas izin menggunakan seluruh katalog qarinya di Quriva. Di **Beranda → Lihat semua**, cari **Quranify** untuk menemukan 92 profil. Buka **Tentang qari** untuk membaca biografi dalam bahasa Inggris, Arab, atau Rusia dan melihat tautan media sosial jika tersedia.
+Terima kasih kepada [Quranify][quranify] atas izin menggunakan katalog, foto, dan rekamannya. Katalog bawaan memuat **9.366 rekaman dari 92 edisi**: 69 edisi mencakup seluruh 114 surah, dan 23 edisi mencakup sebagian surah. Contoh edisi lengkap: [Mishary Rashid Alafasy][mishary], [Abdullah Al Khalaf][abdullah], dan [Khalifa Al Taniji][khalifa]. Di profil Quranify, kamu dapat membaca biografi dalam bahasa Inggris, Arab, atau Rusia jika tersedia.
 
-Katalog ini memuat 9.366 rekaman dari 92 edisi: 69 edisi lengkap (114 surah) dan 23 edisi yang mencakup sebagian surah. Profil dan daftar surah tersedia offline. Foto dan rekaman asli dimuat langsung dari `media.quranify.pro`.
+| Materi | Sumber dan lisensi |
+| :--- | :--- |
+| Teks dan audio | [Quran.com](https://quran.com) untuk data Al-Qur'an dan murottal per ayat; Kemenag RI untuk terjemahan Indonesia. [Way2Quran](https://way2quran.com) menyediakan profil, foto, dan rekamannya sendiri. Quriva juga menggunakan rekaman [MP3Quran](https://mp3quran.net). |
+| Suara adzan | [Azan.ogg oleh Andrewler](https://commons.wikimedia.org/wiki/File:Azan.ogg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). |
+| Foto latar pemutar | US National Park Service, domain publik: [Mesquite Flat Sand Dunes](https://commons.wikimedia.org/wiki/File:Late_afternoon_on_Mesquite_Flat_Sand_Dunes.jpg), [Lake McDonald](https://commons.wikimedia.org/wiki/File:Morning_Reflections_at_Lake_McDonald_%2818750990873%29.jpg), dan [Redwood and fog](https://commons.wikimedia.org/wiki/File:Redwood_and_fog.jpg). |
+| Font dan koleksi | [Lisensi Amiri](app/src/main/assets/licenses/amiri-OFL.txt), serta [atribusi untuk doa, dzikir, Asmaul Husna, dan hadis](app/src/main/assets/licenses/). |
 
-Misalnya, [Mishary Rashid Alafasy](https://quranify.pro/en/reciters/mishary-rashid-alafasy-kw), [Abdullah Al Khalaf](https://quranify.pro/en/reciters/abdullah-al-khalaf-sa), dan [Khalifa Al Taniji](https://quranify.pro/en/reciters/khalifa-al-taniji-ae) masing-masing menyediakan 114 surah. Edisi [Jaber Al Qaytan](https://quranify.pro/en/reciters/jaber-al-qaytan-kw) memuat 18 surah, mulai dari Al-Baqarah.
+## Dukung Quriva
 
-[Way2Quran](https://way2quran.com) juga menyediakan profil, foto, dan rekaman qari. Nama penyedia tertera di setiap profil sehingga kamu bisa memilih edisi yang ingin didengarkan. Quriva juga menggunakan rekaman dari [MP3Quran](https://mp3quran.net) dan [Quran.com](https://quran.com).
+Jika Quriva menemani tilawahmu, kamu bisa **[berdonasi melalui Ko-fi Quriva][kofi]**. Donasi bersifat sukarela. Di aplikasi, tautan yang sama tersedia di **Pengaturan → Aplikasi → Tentang → Dukung Quriva di Ko-fi**.
 
-Suara adzan: Andrewler, [Azan.ogg](https://commons.wikimedia.org/wiki/File:Azan.ogg), lisensi [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Kamu juga bisa membantu lewat [GitHub Issues][issues]. Untuk koreksi bacaan, sertakan surah dan nomor ayat. Untuk masalah audio, sebutkan qari, penyedia rekaman, dan surah yang diputar agar kami bisa memeriksa edisi yang sama.
 
-Foto latar pemutar (domain publik, US National Park Service): [Mesquite Flat Sand Dunes](https://commons.wikimedia.org/wiki/File:Late_afternoon_on_Mesquite_Flat_Sand_Dunes.jpg), [Lake McDonald](https://commons.wikimedia.org/wiki/File:Morning_Reflections_at_Lake_McDonald_%2818750990873%29.jpg), dan [Redwood and fog](https://commons.wikimedia.org/wiki/File:Redwood_and_fog.jpg).
+## Untuk pengembang
 
----
+Quriva dibuat oleh **Bang syaii** dengan Kotlin, Jetpack Compose, dan Media3. Untuk membuat APK debug dari akar repositori, siapkan JDK 17 atau 21 dan Android SDK Platform 36, lalu jalankan:
 
-## ⬇️ Unduh & Pasang
+```sh
+./gradlew :app:assembleDebug
+```
 
-Untuk mendapatkan Quriva, unduh file aplikasi (APK) versi terbaru melalui halaman rilis resmi:
+Hasilnya ada di `app/build/outputs/apk/debug/app-debug.apk`. Lihat [konfigurasi Android](app/build.gradle.kts) untuk versi SDK, [kode aplikasi](app/src/main/java/com/quriva/app/) untuk pemutar dan antarmuka, serta [LICENSE](LICENSE) untuk lisensi MIT kode Quriva.
 
-<p align="center">
-  👉 <a href="https://github.com/Quriva-App/quriva/releases"><b>Buka GitHub Releases Quriva</b></a>
-</p>
-
-- **Dari Quriva versi lama:** unduh APK 5.0 dari tautan di atas dan pasang sebagai pembaruan tanpa mencopot aplikasi. Mulai versi 5.0, Quriva memeriksa pembaruan di repositori `Quriva-App/quriva`.
-- **Dari Quriva Dev:** versi produksi (`com.quriva.app`) bisa dipasang berdampingan dengan Quriva Dev (`com.quriva.app.dev`). Keduanya menyimpan data secara terpisah.
-
-> **Catatan:** Saat memasang aplikasi dari luar toko aplikasi, perangkat Android mungkin meminta izin untuk menginstal dari sumber tersebut. Quriva tidak meminta akses ke kontak, lokasi, atau kamera.
-
----
-
-![Icon App](https://files.catbox.moe/rnwuzs.png)
-## 📄 Lisensi
-
-Quriva adalah aplikasi **open source** (lisensi MIT). Rincian lisensi kode tersedia pada berkas [LICENSE](LICENSE).
+[rilis]: https://github.com/Quriva-App/quriva/releases
+[kofi]: https://ko-fi.com/quriva_official
+[issues]: https://github.com/Quriva-App/quriva/issues
+[quranify]: https://quranify.pro/en/reciters
+[mishary]: https://quranify.pro/en/reciters/mishary-rashid-alafasy-kw
+[abdullah]: https://quranify.pro/en/reciters/abdullah-al-khalaf-sa
+[khalifa]: https://quranify.pro/en/reciters/khalifa-al-taniji-ae
+[jaber]: https://quranify.pro/en/reciters/jaber-al-qaytan-kw
