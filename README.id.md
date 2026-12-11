@@ -6,7 +6,7 @@
 
 # Quriva untuk Android
 
-Baca Al-Qur'an dengan terjemahan Kemenag RI, dengarkan qari pilihanmu, lalu kembali ke ayat terakhir. Quriva adalah aplikasi Android gratis dan bersumber terbuka. Teks Arab 114 surah sudah ada di dalam aplikasi, jadi kamu bisa mulai membaca tanpa mengunduh apa pun lagi.
+Baca Al-Qur'an dengan terjemahan Kemenag RI bawaan atau pilih terjemahan bahasa Inggris di pemutar, dengarkan qari pilihanmu, lalu kembali ke ayat terakhir. Quriva adalah aplikasi Android gratis dan bersumber terbuka. Teks Arab 114 surah sudah ada di dalam aplikasi, jadi kamu bisa mulai membaca tanpa mengunduh apa pun lagi.
 
 [Pemasangan](#pasang-quriva) · [Panduan tilawah](#panduan-tilawah) · [Akses offline](#akses-offline) · [Ibadah harian](#ibadah-harian) · [Sumber](#sumber-sources) · [Pengembangan](#untuk-pengembang)
 

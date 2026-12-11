@@ -6,7 +6,7 @@
 
 # Quriva for Android
 
-Read the Qur'an with the Kemenag RI translation, listen to your favorite reciters, and pick up where you left off. Quriva is a free, open-source Android app. The Arabic text of all 114 surahs is bundled, so you can start reading without downloading anything else.
+Read the Qur'an with the bundled Kemenag RI translation or choose an English translation in the player, listen to your favorite reciters, and pick up where you left off. Quriva is a free, open-source Android app. The Arabic text of all 114 surahs is bundled, so you can start reading without downloading anything else.
 
 [Install](#install-quriva) · [Reading guide](#reading-guide) · [Offline access](#offline-access) · [Daily worship](#daily-worship) · [Sources](#sources) · [For developers](#for-developers)
 
